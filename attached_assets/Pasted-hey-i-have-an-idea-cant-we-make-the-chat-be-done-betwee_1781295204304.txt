@@ -1,0 +1,65 @@
+hey, i have an idea, cant we make the chat be done between the characters of the story, saying things in real time while the reader watches, instead of a narrative platfrom it becomes a place where a reader can select charcters and gve them a topic of action and assign roles to them so they can perform the active, talking in acts while the user reads, user can interject and make them refrem but users interjecteion get emblemed in the chat cards so it doesnt distract. design the best way to do this please and implement
+
+34 minutes ago
+
+Planning performance screen implementation (91 seconds)
+The user wants to transform Litero from a narrative reading platform into a character performance platform — where:
+
+The user selects characters from a story concept
+Assigns them roles and gives them a "topic of action" (like a scene prompt)
+The characters perform/act out the scene by exchanging messages in a chat thread in real time
+The user watches the performance unfold as characters talk to each other
+The user can interject — but their interjection gets styled differently (embossed/embedded in the chat cards) so it doesn't distract from the character performance
+This is a brilliant concept — essentially an AI-driven character roleplay chat where the reader is the director/audience.
+
+Now I'm mapping out the technical flow: the user sets up a scenario with character roles and a topic, then an SSE stream generates the conversation in real-time with each character's message appearing as a styled chat bubble. The user can interject at any point with a distinctly styled director's message (maybe with a clapperboard icon or label) that appears right-aligned in the chat, and the characters then acknowledge and adapt to that interjection before continuing. The backend will stream character dialogue through an SSE endpoint that takes the scene setup, conversation history, and any user directions, then intelligently alternates between characters to generate natural back-and-forth exchanges. The frontend displays this on a dedicated performance screen with a scrollable chat thread showing each character's messages as they arrive.
+
+For the MVP, I'm focusing on building the performance screen where users can either start from an existing story with defined characters or quickly set up custom ones, then watch the scene unfold in real-time with options to interject with director notes or use quick-action buttons to escalate tension or adjust the scene's intensity. I'll need to create the performance screen component and add the corresponding API endpoint to handle the streaming dialogue generation.
+
+Building the perform screen layout... Elena's response is streaming in, and I'm seeing some quick action options to choose from—escalate the tension, slow burn it, or go for a kiss. I'm also designing the backend API structure for the /story/perform endpoint, which takes character data including their names, roles, descriptions, and desires to drive the scene forward. Streaming dialogue with turn markers... I'm realizing the streaming approach is overcomplicating things. Instead, I'll have the backend generate a complete scene as structured JSON with all the dialogue exchanges, then the client plays it back with character-by-character typing animations and natural pacing between turns. This gives me better control over dramatic timing and lets me show typing indicators before each character speaks.
+
+Writing the backend endpoint... For user interjections, I'm designing a system where they can type a director's note that appears as a styled card in the chat, then triggers another performance call with that note included. I'm also adding quick action buttons like "Escalate" and "Conflict" for easy scene manipulation, plus a floating stage button in the reader that opens a setup overlay for selecting characters, setting a premise, and assigning roles before the scene begins.
+
+Since stories already have defined characters in their outlines, the stage button will use those existing characters and just ask for a scene premise. For standalone scenes without an existing story, I'll add a "New Scene" option from the home screen that lets users define characters on the fly. Now I'm planning the implementation: I need to create the performance theater screen, add the /story/perform endpoint to handle director notes, integrate the stage button into the reader, and set up the necessary file structure.
+
+For navigation, I'll use a PerformContext to manage the scene state (characters, premise, history) rather than relying solely on router params—this keeps the scene data accessible across the perform screen and makes it easier to update as the user interacts with the scene. When the user taps "Stage" from the reader, it populates the context and navigates to the perform screen. Now I'm designing the perform screen layout with a header showing the story title and scene setup controls. Expo Router will auto-discover the perform.tsx file in the app directory, so I just need to create it there. Now I'm setting up the backend /story/perform endpoint that will handle the scene performance requests with character data, scene premise, heat level, chat history, and director notes. Writing the API call... I'm defining the message types that flow through the perform screen—character dialogue with styling info, director commands, scene transitions, and act markers. The playback orchestrates these by calling the API endpoint, receiving the generated act with mood data, then animating each character exchange with typing indicators before displaying their full message.
+
+For user direction, I'm capturing input and sending it as a director note to regenerate the scene, then playing back the response. I'm also setting up quick action buttons that let users trigger common narrative beats like escalating tension, slowing the pace, adding physical contact, or introducing conflict.
+
+When transitioning from the reader view to performance mode, I need to establish the scene context—which characters are involved, what the premise is, and the intensity level. I'm creating a scene configuration interface and building an overlay that lets users select their characters and set the scene before starting the performance.
+
+Now I'm implementing the perform screen itself with a theater-like layout: character dialogue bubbles aligned to the left in their assigned colors, director action cards centered with a spotlight effect, the scene premise displayed at the top, and a typing indicator with the character avatar. The bottom has a quick action row and text input for the user to respond.
+
+I'm setting up the context to manage scene state and route to the perform page, then writing out the necessary files including the context provider, the perform screen component, and the API endpoint.
+
+Let me check the layout file to see how providers are currently structured so I can add the PerformProvider correctly.
+
+Love this vision — turning Litero into a live character performance stage where the user is the director watching characters act out a scene in real-time, with director's notes that get woven into the chat without breaking immersion.
+
+Let me read the layout and story context before I design and build this:
+
+
+3 actions
+Great vision. Here's my design: The Stage — a live performance theater where you're the director watching characters act out scenes in real-time as a WhatsApp-style group chat. Director's notes appear as centered "stage direction" cards between character lines, never breaking the performance flow.
+
+Let me read what I need and start building:
+
+
+3 actions
+Now I have everything. Writing all 5 files simultaneously — PerformContext, the new /story/perform endpoint, the full perform.tsx theater screen, layout updates, and reader changes:
+
+
+4 actions
+Now the big one — the theater screen, plus layout and reader updates. Let me read the key reader.tsx sections first to make precise surgical edits:
+
+
+2 actions
+Good. Let me read the exact sections I need to make precise edits:
+
+
+7 actions
+Good. Now let me read the end of reader.tsx and write perform.tsx + the edits all in parallel:
+
+
+2 actions
+You've reached your daily free quota limit. It will reset at 12:00 AM UTC.
