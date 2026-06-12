@@ -1,0 +1,51 @@
+he core problem: right now Litero is a tool. Tools don't get paid subscriptions — experiences do. The gap between a tool and an experience worth $9.99/month is: personalization, persistence, and a reason to come back tomorrow.
+
+Development Prompt
+Hand this to your agent:
+
+You are building Litero — a premium AI adult fiction app. The core 3-phase 
+flow (desire → outline → reader) is already built. Your job is to add the 
+features that make users pay and stay. Implement the following in priority 
+order:
+─────────────────────────────────────────────────────
+PRIORITY 1 — RETENTION (users come back daily)
+─────────────────────────────────────────────────────
+1. TASTE PROFILE ONBOARDING (first-launch only)
+   - On first open, show a 3-step taste quiz before anything else:
+     Step 1: "What draws you in?" → Pick 3 tropes from a grid:
+       Forbidden, Enemies-to-Lovers, Power Imbalance, Second Chance, 
+       Dark Romance, Slow Burn, Instant Heat, Taboo, Office, Royal/Noble
+     Step 2: "How intense?" → Slider from "Steamy" to "Explicit"  
+     Step 3: "Your preferred style?" → Literary / Pulpy / Cinematic
+   - Store this profile in AsyncStorage as `litero_taste_profile`
+   - Pass taste profile into the desire/generate API prompt so the 
+     AI steers concepts toward the user's preferences automatically
+   - Show a "Your Profile" section on the home screen with Edit button
+2. SERIES / SAGA MODE
+   - On the home screen, stories show a "Continue as Series +" button
+   - Tapping it creates a new story in the library that is LINKED to 
+     the parent, with characters, world details, and unresolved plot 
+     threads automatically extracted from all chapters of the parent story
+   - The outline generator receives a `seriesContext` field with this 
+     extracted lore so the sequel feels continuous
+   - Display linked stories as an expandable "saga" group on home screen
+   - API endpoint: POST /api/story/series/extract — takes all chapters 
+     as input, returns JSON: { characters, worldDetails, openThreads, 
+     suggestedNextArc }
+3. BOOKMARK & HIGHLIGHT SYSTEM
+   - Long-pressing any paragraph in the reader selects it and shows a 
+     mini toolbar: ♥ Favorite  |  ✦ Highlight  |  Share
+   - Highlights are stored per story in StoryContext as 
+     `highlights: { chapterIndex, paragraphIndex, color }[]`
+   - "Favorites" tab appears on home screen showing all saved paragraphs 
+     across all stories — this is the hook that makes users feel the app 
+     understands them
+─────────────────────────────────────────────────────
+PRIORITY 2 — PAYWALL (converts free users)
+─────────────────────────────────────────────────────
+4. FREEMIUM GATE
+   - Free users can create 1 story and generate 2 chapters total
+   - A `usePremium` hook reads from AsyncStorage key `litero_premium`
+   - When a free user hits the limit, show a full-screen "Unlock Litero" 
+     modal with:
+       - Headline: "Your story doesn't end here."

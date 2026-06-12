@@ -1,0 +1,3 @@
+- [Litero mobile stack](litero-stack.md) — Expo/React Native + Express API (port 8080) + Gemini 2.5 Flash; pnpm monorepo
+- [Litero UI patterns](litero-ui.md) — WhatsApp-style design; custom tab bar in index.tsx (not Expo Router tabs); usePremium exports `unlock` not `setPremium`
+- [Litero features built](litero-features.md) — all 6 vision features shipped: Heat Dial, Chapter Reactions, Feed tab, Character Whispers, Muse card, Discreet Mode

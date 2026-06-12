@@ -1,0 +1,30 @@
+const colors = {
+  light: {
+    background: "#060106",
+    surface: "#0e0810",
+    card: "#130a10",
+    border: "#221018",
+    foreground: "#ede0cc",
+    cardForeground: "#ede0cc",
+    primary: "#c8102e",
+    primaryForeground: "#fff5f0",
+    secondary: "#1e0c18",
+    secondaryForeground: "#f0d5c0",
+    muted: "#180c14",
+    mutedForeground: "#7a5e50",
+    accent: "#8b1a2e",
+    accentForeground: "#ffddd0",
+    destructive: "#ef4444",
+    destructiveForeground: "#ffffff",
+    input: "#180c14",
+    gold: "#c9973a",
+    goldDim: "#5a3e16",
+    cream: "#ede0cc",
+    rose: "#c8426a",
+    text: "#1a0a0a",
+    tint: "#c8102e",
+  },
+  radius: 12,
+};
+
+export default colors;
