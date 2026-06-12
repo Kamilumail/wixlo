@@ -11,6 +11,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -18,6 +19,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { LiveNarrator } from "@/components/LiveNarrator";
 import { PaywallModal } from "@/components/PaywallModal";
 import { HEAT_ZONES, useHeat } from "@/context/HeatContext";
+import { usePerform } from "@/context/PerformContext";
 import { useStory, type CharacterMessage, type Highlight } from "@/context/StoryContext";
 import { useColors } from "@/hooks/useColors";
 import { usePremium } from "@/hooks/usePremium";
@@ -341,8 +343,11 @@ export default function ReaderScreen() {
   const { currentStory, updateStory, addHighlight, removeHighlight, addReaction, addChapterMessages, stories } = useStory();
   const { isPremium } = usePremium();
   const { heat, zone, zoneIndex } = useHeat();
+  const { setScene } = usePerform();
 
   const [activeChapter, setActiveChapter] = useState<number | null>(null);
+  const [stageOpen, setStageOpen] = useState(false);
+  const [stagePremise, setStagePremise] = useState("");
   const [generatingChapter, setGeneratingChapter] = useState<number | null>(null);
   const [enhancing, setEnhancing] = useState<string | null>(null);
   const [enhanceCounts, setEnhanceCounts] = useState<Record<string, number>>({});
@@ -614,6 +619,28 @@ export default function ReaderScreen() {
     setNarratorPickerOpen(true);
   };
 
+  const handleStageLaunch = () => {
+    if (!currentStory || !stagePremise.trim()) return;
+    const stageColors = ["#c8102e", "#c9973a", "#6b3a8c", "#1e88e5", "#2e7d32"];
+    const characters = (currentStory.outline.characters ?? []).slice(0, 4).map((c: any, i: number) => ({
+      name: c.name,
+      role: c.role,
+      description: c.description ?? "",
+      desire: c.desire,
+      color: stageColors[i % stageColors.length],
+      avatar: (c.name[0] ?? "?").toUpperCase(),
+    }));
+    setScene({
+      characters,
+      premise: stagePremise.trim(),
+      storyTitle: currentStory.outline.title,
+      heatLevel: heat,
+    });
+    setStageOpen(false);
+    setStagePremise("");
+    router.push("/perform");
+  };
+
   const onNarratorSelect = (id: NarratorId) => {
     setSelectedNarrator(id);
     setNarratorPickerOpen(false);
@@ -823,6 +850,14 @@ export default function ReaderScreen() {
                   <Text style={[styles.ghostBtnText, { color: colors.mutedForeground }]}>Rewrite</Text>
                 </Pressable>
 
+                <Pressable
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setStageOpen(true); }}
+                  style={[styles.ghostBtn, { borderColor: "#c9973a55" }]}
+                >
+                  <Text style={{ fontSize: 13 }}>🎬</Text>
+                  <Text style={[styles.ghostBtnText, { color: "#c9973a" }]}>Stage</Text>
+                </Pressable>
+
                 {activeChapter! < totalChapters - 1 && (
                   <Pressable
                     onPress={() => {
@@ -950,9 +985,95 @@ export default function ReaderScreen() {
       )}
 
       <PaywallModal visible={paywallOpen} onClose={() => setPaywallOpen(false)} />
+
+      {/* ── Stage Setup Overlay ── */}
+      {stageOpen && (
+        <Pressable
+          style={[StyleSheet.absoluteFill, stageOvl.backdrop]}
+          onPress={() => setStageOpen(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[stageOvl.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <View style={stageOvl.handle} />
+            <Text style={stageOvl.eyebrow}>🎬  THE STAGE</Text>
+            <Text style={[stageOvl.heading, { color: colors.foreground }]}>Set the scene</Text>
+            <Text style={[stageOvl.sub, { color: colors.mutedForeground }]}>
+              Your characters will perform in real-time. You direct from the sidelines.
+            </Text>
+
+            {/* Character pills */}
+            <View style={stageOvl.charRow}>
+              {(currentStory?.outline?.characters ?? []).slice(0, 4).map((c: any, i: number) => {
+                const cs = ["#c8102e", "#c9973a", "#6b3a8c", "#1e88e5"];
+                const col = cs[i % cs.length];
+                return (
+                  <View key={i} style={[stageOvl.charPill, { borderColor: col + "55", backgroundColor: col + "15" }]}>
+                    <View style={[stageOvl.charDot, { backgroundColor: col }]}>
+                      <Text style={stageOvl.charDotTxt}>{(c.name[0] ?? "?").toUpperCase()}</Text>
+                    </View>
+                    <Text style={[stageOvl.charName, { color: colors.foreground }]}>{c.name}</Text>
+                  </View>
+                );
+              })}
+            </View>
+
+            <TextInput
+              style={[stageOvl.input, { backgroundColor: colors.muted, color: colors.foreground, borderColor: colors.border }]}
+              placeholder="What's the scene? (e.g. They meet again after years apart…)"
+              placeholderTextColor={colors.mutedForeground}
+              value={stagePremise}
+              onChangeText={setStagePremise}
+              multiline
+              numberOfLines={3}
+              returnKeyType="done"
+            />
+
+            <Pressable
+              onPress={handleStageLaunch}
+              disabled={!stagePremise.trim()}
+              style={({ pressed }) => [
+                stageOvl.launchBtn,
+                { backgroundColor: stagePremise.trim() ? "#c9973a" : colors.muted, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={[stageOvl.launchTxt, { color: stagePremise.trim() ? "#fff" : colors.mutedForeground }]}>
+                ▶  Begin Performance
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      )}
     </View>
   );
 }
+
+const stageOvl = StyleSheet.create({
+  backdrop: { backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end" },
+  panel: {
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 24, paddingTop: 14, paddingBottom: 36,
+    gap: 14,
+  },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: "#ffffff30", alignSelf: "center", marginBottom: 6 },
+  eyebrow: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 2, color: "#c9973a", opacity: 0.8 },
+  heading: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  sub: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 21, marginTop: -4 },
+  charRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  charPill: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
+  charDot: { width: 20, height: 20, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  charDotTxt: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
+  charName: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  input: {
+    borderRadius: 14, borderWidth: 1,
+    padding: 14, fontSize: 15, fontFamily: "Inter_400Regular",
+    lineHeight: 22, minHeight: 90, textAlignVertical: "top",
+  },
+  launchBtn: { borderRadius: 16, paddingVertical: 16, alignItems: "center" },
+  launchTxt: { fontSize: 16, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
+});
 
 // ─── Group Chat Styles ────────────────────────────────────────────────────────
 

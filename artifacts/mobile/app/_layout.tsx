@@ -16,6 +16,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DesireProvider } from "@/context/DesireContext";
 import { HeatProvider } from "@/context/HeatContext";
+import { PerformProvider } from "@/context/PerformContext";
 import { StoryProvider } from "@/context/StoryContext";
 import { TasteProfileProvider, useTasteProfile } from "@/context/TasteProfileContext";
 
@@ -63,6 +64,7 @@ export default function RootLayout() {
                 <HeatProvider>
                 <StoryProvider>
                   <DesireProvider>
+                  <PerformProvider>
                     <OnboardingGate>
                       <Stack screenOptions={{ headerShown: false, animation: "fade" }}>
                         <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
@@ -70,9 +72,11 @@ export default function RootLayout() {
                         <Stack.Screen name="desire" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="outline" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="reader" options={{ animation: "slide_from_right" }} />
+                        <Stack.Screen name="perform" options={{ animation: "slide_from_bottom" }} />
                         <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
                       </Stack>
                     </OnboardingGate>
+                  </PerformProvider>
                   </DesireProvider>
                 </StoryProvider>
                 </HeatProvider>

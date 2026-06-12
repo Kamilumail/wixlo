@@ -11,11 +11,13 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useDesire, type SeriesContext } from "@/context/DesireContext";
+import { usePerform } from "@/context/PerformContext";
 import { useStory, type Story } from "@/context/StoryContext";
 import { useTasteProfile } from "@/context/TasteProfileContext";
 import { useColors } from "@/hooks/useColors";
@@ -259,9 +261,14 @@ export default function HomeScreen() {
   const { isPremium, unlock } = usePremium();
   const { isDiscreet } = useDiscreetMode();
 
+  const { setScene } = usePerform();
+
   const [tab, setTab] = useState<Tab>("stories");
   const [expandedSagas, setExpandedSagas] = useState<Set<string>>(new Set());
   const [extractingId, setExtractingId] = useState<string | null>(null);
+  const [stagePickerOpen, setStagePickerOpen] = useState(false);
+  const [stagePremise, setStagePremise] = useState("");
+  const [stageStoryIdx, setStageStoryIdx] = useState(0);
 
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const botPad = Platform.OS === "web" ? 34 : insets.bottom;
@@ -332,6 +339,25 @@ export default function HomeScreen() {
     }
   };
 
+  const handleStageLaunch = () => {
+    const storiesWithChars = standaloneStories.filter((s) => (s.outline?.characters ?? []).length > 0);
+    if (!stagePremise.trim() || storiesWithChars.length === 0) return;
+    const story = storiesWithChars[stageStoryIdx] ?? storiesWithChars[0];
+    const stageColors = ["#c8102e", "#c9973a", "#6b3a8c", "#1e88e5"];
+    const characters = (story.outline.characters ?? []).slice(0, 4).map((c: any, i: number) => ({
+      name: c.name,
+      role: c.role,
+      description: c.description ?? "",
+      desire: c.desire,
+      color: stageColors[i % stageColors.length],
+      avatar: (c.name[0] ?? "?").toUpperCase(),
+    }));
+    setScene({ characters, premise: stagePremise.trim(), storyTitle: story.outline.title, heatLevel: 50 });
+    setStagePickerOpen(false);
+    setStagePremise("");
+    router.push("/perform");
+  };
+
   const standaloneStories = stories.filter((s) => !s.parentId);
 
   const TAB_HEADERS: Record<Tab, string> = {
@@ -387,6 +413,10 @@ export default function HomeScreen() {
               contentContainerStyle={{ paddingBottom: botPad + 80 }}
             >
               <MuseCard colors={colors} onPress={() => handleNew(getDailyMuse())} />
+              <StageCard
+                colors={colors}
+                onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setStagePickerOpen(true); }}
+              />
               {standaloneStories.map((s) => (
                 <StoryRow
                   key={s.id}
@@ -477,6 +507,65 @@ export default function HomeScreen() {
         <TabBtn label="Archive" icon="heart" iconOutline="heart-outline" active={tab === "saved"} badge={allFavorites.length} colors={colors} onPress={() => setTab("saved")} />
         <TabBtn label="Profile" icon="person" iconOutline="person-outline" active={tab === "profile"} colors={colors} onPress={() => setTab("profile")} />
       </View>
+
+      {/* ── Stage Picker Overlay ── */}
+      {stagePickerOpen && (
+        <Pressable
+          style={[StyleSheet.absoluteFill, stageStyles.backdrop]}
+          onPress={() => setStagePickerOpen(false)}
+        >
+          <Pressable
+            onPress={(e) => e.stopPropagation()}
+            style={[stageStyles.panel, { backgroundColor: colors.surface, borderColor: colors.border }]}
+          >
+            <View style={stageStyles.handle} />
+            <Text style={stageStyles.eyebrow}>🎬  THE STAGE</Text>
+            <Text style={[stageStyles.heading, { color: colors.foreground }]}>Pick your cast</Text>
+
+            {/* Story selector */}
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginHorizontal: -4 }} contentContainerStyle={{ gap: 8, paddingHorizontal: 4 }}>
+              {standaloneStories.filter((s) => (s.outline?.characters ?? []).length > 0).map((s, i) => (
+                <Pressable
+                  key={s.id}
+                  onPress={() => setStageStoryIdx(i)}
+                  style={[stageStyles.storyChip, {
+                    backgroundColor: stageStoryIdx === i ? "#c9973a22" : colors.muted,
+                    borderColor: stageStoryIdx === i ? "#c9973a" : colors.border,
+                  }]}
+                >
+                  <Text style={[stageStyles.storyChipTxt, { color: stageStoryIdx === i ? "#c9973a" : colors.mutedForeground }]} numberOfLines={1}>
+                    {s.outline?.title ?? "Untitled"}
+                  </Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+
+            <TextInput
+              style={[stageStyles.input, { backgroundColor: colors.muted, color: colors.foreground, borderColor: colors.border }]}
+              placeholder="Set the scene… (e.g. A forbidden reunion at midnight)"
+              placeholderTextColor={colors.mutedForeground}
+              value={stagePremise}
+              onChangeText={setStagePremise}
+              multiline
+              numberOfLines={3}
+              returnKeyType="done"
+            />
+
+            <Pressable
+              onPress={handleStageLaunch}
+              disabled={!stagePremise.trim()}
+              style={({ pressed }) => [
+                stageStyles.launchBtn,
+                { backgroundColor: stagePremise.trim() ? "#c9973a" : colors.muted, opacity: pressed ? 0.85 : 1 },
+              ]}
+            >
+              <Text style={[stageStyles.launchTxt, { color: stagePremise.trim() ? "#fff" : colors.mutedForeground }]}>
+                ▶  Begin Performance
+              </Text>
+            </Pressable>
+          </Pressable>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -503,6 +592,55 @@ function TabBtn({
     </Pressable>
   );
 }
+
+function StageCard({ colors, onPress }: { colors: any; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      style={({ pressed }) => [stageStyles.card, { borderColor: "#c9973a44", backgroundColor: "#c9973a0c", opacity: pressed ? 0.82 : 1 }]}
+    >
+      <View style={stageStyles.cardLeft}>
+        <Text style={stageStyles.cardIcon}>🎬</Text>
+        <View>
+          <Text style={[stageStyles.cardTitle, { color: colors.foreground }]}>The Stage</Text>
+          <Text style={[stageStyles.cardSub, { color: colors.mutedForeground }]}>Watch your characters perform live</Text>
+        </View>
+      </View>
+      <Ionicons name="chevron-forward" size={16} color="#c9973a" />
+    </Pressable>
+  );
+}
+
+const stageStyles = StyleSheet.create({
+  card: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    marginHorizontal: 16, marginBottom: 12, padding: 14,
+    borderRadius: 14, borderWidth: 1,
+  },
+  cardLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
+  cardIcon: { fontSize: 28 },
+  cardTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  cardSub: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  backdrop: { backgroundColor: "rgba(0,0,0,0.72)", justifyContent: "flex-end" },
+  panel: {
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 24, paddingTop: 14, paddingBottom: 36,
+    gap: 14,
+  },
+  handle: { width: 36, height: 4, borderRadius: 2, backgroundColor: "#ffffff30", alignSelf: "center", marginBottom: 6 },
+  eyebrow: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 2, color: "#c9973a", opacity: 0.8 },
+  heading: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  storyChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20, borderWidth: 1 },
+  storyChipTxt: { fontSize: 13, fontFamily: "Inter_500Medium", maxWidth: 160 },
+  input: {
+    borderRadius: 14, borderWidth: 1,
+    padding: 14, fontSize: 15, fontFamily: "Inter_400Regular",
+    lineHeight: 22, minHeight: 90, textAlignVertical: "top",
+  },
+  launchBtn: { borderRadius: 16, paddingVertical: 16, alignItems: "center" },
+  launchTxt: { fontSize: 16, fontFamily: "Inter_600SemiBold", letterSpacing: 0.3 },
+});
 
 function EmptyState({ icon, title, body, colors, action }: {
   icon: any; title: string; body: string; colors: any;
