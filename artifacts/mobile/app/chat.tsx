@@ -121,6 +121,8 @@ export default function ChatScreen() {
   const locPickerAnim = useRef(new Animated.Value(500)).current;
 
   const messages = session?.messages ?? [];
+  const messagesRef = useRef<ChatMessage[]>([]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
   const isObserver = config?.userRole === "Observer";
 
   useEffect(() => {
@@ -168,7 +170,8 @@ export default function ChatScreen() {
     setLoading(true);
 
     const chars = config!.characters;
-    const speakerIdx = messages.filter((m) => m.speaker === "character").length % chars.length;
+    const currentMsgs = messagesRef.current;
+    const speakerIdx = currentMsgs.filter((m) => m.speaker === "character").length % chars.length;
     const nextChar = chars[speakerIdx];
 
     setTyping({ name: nextChar.name, color: nextChar.color });
@@ -184,7 +187,8 @@ export default function ChatScreen() {
           location: config!.location,
           premise: config!.premise,
           heatLevel: config!.heatLevel,
-          history: messages.slice(-16).map((m) => ({
+          storyContext: config!.storyContext,
+          history: currentMsgs.slice(-16).map((m) => ({
             speaker: m.speaker === "user" ? "User" : m.characterName ?? "Director",
             content: m.content,
           })),

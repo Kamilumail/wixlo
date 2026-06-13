@@ -62,6 +62,7 @@ export interface ChatConfig {
   location: Location;
   premise: string;
   heatLevel: number;
+  storyContext?: string;
   createdAt: string;
 }
 

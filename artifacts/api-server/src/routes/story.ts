@@ -669,6 +669,7 @@ router.post("/chat/message", async (req, res) => {
     history?: Array<{ speaker: string; content: string }>;
     directive?: string;
     isObserver?: boolean;
+    storyContext?: string;
   };
 
   const charDescriptions = characters
@@ -690,6 +691,9 @@ router.post("/chat/message", async (req, res) => {
     : `The user is participating as: ${userRole}${userRelationship ? ` (relationship to characters: ${userRelationship})` : ""}. When a character addresses the user, use "you". The user may send messages that the characters respond to.`;
 
   const premiseStr = premise ? `\nOpening premise: "${premise}"` : "";
+  const storyContextStr = storyContext
+    ? `\nStory background (what has already happened — characters are aware of these events):\n${storyContext}`
+    : "";
   const directiveStr = directive && directive !== "continue"
     ? `\nDirector's instruction: ${directive}`
     : "";
@@ -702,7 +706,7 @@ router.post("/chat/message", async (req, res) => {
 Characters:
 ${charDescriptions}
 
-Setting: ${location.emoji} ${location.category} — ${location.place}${premiseStr}
+Setting: ${location.emoji} ${location.category} — ${location.place}${premiseStr}${storyContextStr}
 ${userContext}${directiveStr}${historyText}
 
 Write the next ${turnsCount} character turns. Rules:

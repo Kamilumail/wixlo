@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { CHAR_COLORS, ChatCharacter, useChat } from "@/context/ChatContext";
+import { useHeat } from "@/context/HeatContext";
 import { useStory } from "@/context/StoryContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -25,7 +26,8 @@ export default function ContactsScreen() {
   const router = useRouter();
   const { storyId } = useLocalSearchParams<{ storyId?: string }>();
   const { stories } = useStory();
-  const { setPendingConfig, sessions } = useChat();
+  const { setPendingConfig, sessions, setActiveSession } = useChat();
+  const { heat } = useHeat();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const [search, setSearch] = useState("");
@@ -143,16 +145,35 @@ export default function ContactsScreen() {
     }).start(() => setProfileChar(null));
   };
 
+  const recentSessions = useMemo(() => {
+    return Object.entries(sessions)
+      .map(([id, s]) => ({ id, ...s }))
+      .sort((a, b) => b.lastActive.localeCompare(a.lastActive))
+      .slice(0, 5);
+  }, [sessions]);
+
+  const resumeSession = (id: string) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setActiveSession(id);
+    router.push("/chat");
+  };
+
   const openSetup = () => {
     if (selected.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    const storyId = selected[0]?.storyId;
+    const story = stories.find((s) => s.id === storyId);
+    const storyContext = story?.outline?.chapters
+      ?.map((ch: any, i: number) => `Ch.${i + 1} "${ch.title}": ${ch.summary}`)
+      .join(" | ");
     setPendingConfig({
       id: Date.now().toString(),
       characters: selected,
       userRole: "Observer",
       location: { category: "Home", place: "Living Room", emoji: "🏠" },
       premise: "",
-      heatLevel: 50,
+      heatLevel: heat,
+      storyContext: storyContext ?? undefined,
       createdAt: new Date().toISOString(),
     });
     router.push("/chat-setup");
@@ -215,7 +236,7 @@ export default function ContactsScreen() {
             Write a story first — your characters will appear here as contacts.
           </Text>
           <Pressable
-            onPress={() => router.replace("/")}
+            onPress={() => router.push("/desire")}
             style={[s.emptyBtn, { backgroundColor: colors.primary }]}
           >
             <Text style={[s.emptyBtnTxt, { color: colors.primaryForeground }]}>Write a Story</Text>
@@ -223,6 +244,57 @@ export default function ContactsScreen() {
         </View>
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
+
+          {/* ── Recent Chats ── */}
+          {recentSessions.length > 0 && (
+            <View>
+              <View style={[s.sectionHeader, { backgroundColor: colors.surface }]}>
+                <Text style={[s.sectionLetter, { color: colors.gold }]}>RECENT CHATS</Text>
+              </View>
+              {recentSessions.map((session) => {
+                const chars = session.config.characters;
+                const castName = chars.map((c) => c.name).join(" & ");
+                const lastMsg = session.messages[session.messages.length - 1];
+                const lastText = lastMsg
+                  ? lastMsg.content.replace(/^["""]|["""]$/g, "").slice(0, 60) + (lastMsg.content.length > 60 ? "…" : "")
+                  : "Tap to continue this scene";
+                const timeStr = new Date(session.lastActive).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+                return (
+                  <Pressable
+                    key={session.id}
+                    onPress={() => resumeSession(session.id)}
+                    style={({ pressed }) => [
+                      s.row,
+                      { borderBottomColor: colors.border, opacity: pressed ? 0.75 : 1 },
+                    ]}
+                  >
+                    <View style={s.sessionAvatarCluster}>
+                      {chars.slice(0, 2).map((c, i) => (
+                        <View
+                          key={i}
+                          style={[
+                            s.sessionAvatar,
+                            { backgroundColor: c.color, marginLeft: i > 0 ? -12 : 0, zIndex: 2 - i },
+                          ]}
+                        >
+                          <Text style={s.avatarTxt}>{c.avatar}</Text>
+                        </View>
+                      ))}
+                    </View>
+                    <View style={s.rowBody}>
+                      <View style={s.rowTop}>
+                        <Text style={[s.rowName, { color: colors.foreground }]} numberOfLines={1}>{castName}</Text>
+                        <Text style={[s.rowTime, { color: colors.mutedForeground }]}>{timeStr}</Text>
+                      </View>
+                      <Text style={[s.rowSub, { color: colors.mutedForeground }]} numberOfLines={1}>{lastText}</Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} style={{ marginLeft: 4 }} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          )}
+
           <Text style={[s.hint, { color: colors.mutedForeground }]}>
             Tap row to select for scene · Tap ⓘ for full profile
           </Text>
@@ -435,6 +507,8 @@ const s = StyleSheet.create({
     paddingHorizontal: 16, paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
+  sessionAvatarCluster: { flexDirection: "row", alignItems: "center", marginRight: 14, width: 60 },
+  sessionAvatar: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center", borderWidth: 2, borderColor: "#060106" },
   avatarWrap: { position: "relative", marginRight: 14 },
   avatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
   avatarTxt: { fontSize: 19, fontFamily: "Inter_700Bold", color: "#fff" },
