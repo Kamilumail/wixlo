@@ -38,6 +38,7 @@ export interface ChatCharacter {
   age?: string;
   profession?: string;
   maritalStatus?: string;
+  personality?: string;
   color: string;
   avatar: string;
   storyTitle: string;
@@ -88,6 +89,7 @@ interface ChatContextType {
   appendMessage: (sessionId: string, msg: ChatMessage) => void;
   setActiveSession: (id: string | null) => void;
   clearSession: (id: string) => void;
+  updateSessionLocation: (sessionId: string, location: Location) => void;
 }
 
 const ChatContext = createContext<ChatContextType | null>(null);
@@ -151,10 +153,27 @@ export function ChatProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
+  const updateSessionLocation = useCallback((sessionId: string, location: Location) => {
+    setSessions((prev) => {
+      const session = prev[sessionId];
+      if (!session) return prev;
+      const next = {
+        ...prev,
+        [sessionId]: {
+          ...session,
+          config: { ...session.config, location },
+          lastActive: new Date().toISOString(),
+        },
+      };
+      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
   return (
     <ChatContext.Provider value={{
       sessions, activeSessionId, pendingConfig, setPendingConfig,
-      startSession, appendMessage, setActiveSession, clearSession,
+      startSession, appendMessage, setActiveSession, clearSession, updateSessionLocation,
     }}>
       {children}
     </ChatContext.Provider>

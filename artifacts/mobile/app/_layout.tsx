@@ -74,7 +74,6 @@ export default function RootLayout() {
                         <Stack.Screen name="desire" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="outline" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="reader" options={{ animation: "slide_from_right" }} />
-                        <Stack.Screen name="perform" options={{ animation: "slide_from_bottom" }} />
                         <Stack.Screen name="contacts" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="chat-setup" options={{ animation: "slide_from_bottom" }} />
                         <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />

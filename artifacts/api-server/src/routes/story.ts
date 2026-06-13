@@ -172,8 +172,12 @@ Respond ONLY with valid JSON, no markdown:
     {
       "name": "Name",
       "role": "Role (e.g. Protagonist)",
-      "description": "2-3 sentence character description",
-      "desire": "What they secretly want"
+      "age": "Age as a number string, e.g. '34'",
+      "profession": "Specific job or profession, e.g. 'Corporate Lawyer'",
+      "maritalStatus": "One of: Single / Married / Divorced / Widowed / It's Complicated",
+      "personality": "3 defining personality traits as a short phrase, e.g. 'Ambitious, fiercely guarded, secretly tender'",
+      "description": "2-3 sentence physical and emotional character description",
+      "desire": "What they secretly want — the hunger beneath the surface"
     }
   ],
   "chemistry": "What creates the electric tension between characters (2 sentences)",

@@ -1,8 +1,10 @@
 import { Ionicons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import React, { useMemo, useState } from "react";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
+  Animated,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -21,12 +23,15 @@ export default function ContactsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
+  const { storyId } = useLocalSearchParams<{ storyId?: string }>();
   const { stories } = useStory();
-  const { setPendingConfig } = useChat();
+  const { setPendingConfig, sessions } = useChat();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<ChatCharacter[]>([]);
+  const [profileChar, setProfileChar] = useState<ChatCharacter | null>(null);
+  const profileAnim = useRef(new Animated.Value(300)).current;
 
   const allCharacters = useMemo<ChatCharacter[]>(() => {
     const chars: ChatCharacter[] = [];
@@ -41,6 +46,7 @@ export default function ContactsScreen() {
           age: c.age,
           profession: c.profession,
           maritalStatus: c.maritalStatus,
+          personality: c.personality,
           color: CHAR_COLORS[colorIdx % CHAR_COLORS.length],
           avatar: ((c.name ?? "?")[0]).toUpperCase(),
           storyTitle: story.outline?.title ?? "Untitled",
@@ -54,11 +60,44 @@ export default function ContactsScreen() {
     return chars;
   }, [stories]);
 
+  useEffect(() => {
+    if (!storyId || allCharacters.length === 0) return;
+    const storyChars = allCharacters.filter((c) => c.storyId === storyId);
+    if (storyChars.length > 0) setSelected(storyChars);
+  }, [storyId, allCharacters]);
+
+  const lastMessages = useMemo(() => {
+    const map: Record<string, { text: string; time: string }> = {};
+    Object.values(sessions)
+      .sort((a, b) => b.lastActive.localeCompare(a.lastActive))
+      .forEach((session) => {
+        session.config.characters.forEach((char) => {
+          const key = `${char.name}::${char.storyId}`;
+          if (map[key]) return;
+          const charMsgs = session.messages.filter(
+            (m) => m.speaker === "character" || m.speaker === "user"
+          );
+          const last = charMsgs[charMsgs.length - 1];
+          if (last) {
+            const raw = last.content.replace(/^["""]|["""]$/g, "");
+            map[key] = {
+              text: raw.slice(0, 55) + (raw.length > 55 ? "…" : ""),
+              time: new Date(last.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            };
+          }
+        });
+      });
+    return map;
+  }, [sessions]);
+
   const filtered = useMemo(() => {
     if (!search.trim()) return allCharacters;
     const q = search.toLowerCase();
     return allCharacters.filter(
-      (c) => c.name.toLowerCase().includes(q) || c.storyTitle.toLowerCase().includes(q)
+      (c) =>
+        c.name.toLowerCase().includes(q) ||
+        c.storyTitle.toLowerCase().includes(q) ||
+        (c.profession ?? "").toLowerCase().includes(q)
     );
   }, [allCharacters, search]);
 
@@ -84,6 +123,26 @@ export default function ContactsScreen() {
   const isSelected = (c: ChatCharacter) =>
     !!selected.find((x) => x.name === c.name && x.storyId === c.storyId);
 
+  const openProfile = (c: ChatCharacter) => {
+    setProfileChar(c);
+    profileAnim.setValue(500);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    Animated.spring(profileAnim, {
+      toValue: 0,
+      tension: 65,
+      friction: 11,
+      useNativeDriver: true,
+    }).start();
+  };
+
+  const closeProfile = () => {
+    Animated.timing(profileAnim, {
+      toValue: 500,
+      duration: 220,
+      useNativeDriver: true,
+    }).start(() => setProfileChar(null));
+  };
+
   const openSetup = () => {
     if (selected.length === 0) return;
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -101,7 +160,6 @@ export default function ContactsScreen() {
 
   return (
     <View style={[s.root, { backgroundColor: colors.background }]}>
-      {/* Header */}
       <View style={[s.header, { paddingTop: topPad + 10, borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10} style={s.backBtn}>
           <Ionicons name="chevron-back" size={24} color={colors.foreground} />
@@ -110,12 +168,11 @@ export default function ContactsScreen() {
         <View style={{ width: 40 }} />
       </View>
 
-      {/* Search */}
       <View style={[s.searchRow, { backgroundColor: colors.muted, borderColor: colors.border }]}>
         <Ionicons name="search-outline" size={16} color={colors.mutedForeground} />
         <TextInput
           style={[s.searchInput, { color: colors.foreground }]}
-          placeholder="Search characters or stories…"
+          placeholder="Search by name, story, or profession…"
           placeholderTextColor={colors.mutedForeground}
           value={search}
           onChangeText={setSearch}
@@ -127,7 +184,6 @@ export default function ContactsScreen() {
         )}
       </View>
 
-      {/* Selection bar */}
       {selected.length > 0 && (
         <View style={[s.selectionBar, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.selectionScroll}>
@@ -146,9 +202,7 @@ export default function ContactsScreen() {
             ))}
           </ScrollView>
           <Pressable onPress={openSetup} style={[s.startBtn, { backgroundColor: colors.primary }]}>
-            <Text style={[s.startBtnTxt, { color: colors.primaryForeground }]}>
-              Chat →
-            </Text>
+            <Text style={[s.startBtnTxt, { color: colors.primaryForeground }]}>Chat →</Text>
           </Pressable>
         </View>
       )}
@@ -170,7 +224,7 @@ export default function ContactsScreen() {
       ) : (
         <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 40 }}>
           <Text style={[s.hint, { color: colors.mutedForeground }]}>
-            Tap to select one or more characters, then start a live scene together.
+            Tap row to select for scene · Tap ⓘ for full profile
           </Text>
           {grouped.map(([letter, chars]) => (
             <View key={letter}>
@@ -179,6 +233,7 @@ export default function ContactsScreen() {
               </View>
               {chars.map((c, i) => {
                 const sel = isSelected(c);
+                const lastMsg = lastMessages[`${c.name}::${c.storyId}`];
                 return (
                   <Pressable
                     key={i}
@@ -187,31 +242,155 @@ export default function ContactsScreen() {
                       s.row,
                       {
                         borderBottomColor: colors.border,
-                        backgroundColor: sel ? c.color + "12" : "transparent",
-                        opacity: pressed ? 0.75 : 1,
+                        backgroundColor: sel ? c.color + "14" : "transparent",
+                        opacity: pressed ? 0.78 : 1,
                       },
                     ]}
                   >
-                    <View style={[s.avatar, { backgroundColor: c.color }]}>
-                      <Text style={s.avatarTxt}>{c.avatar}</Text>
+                    <View style={s.avatarWrap}>
+                      <View style={[s.avatar, { backgroundColor: c.color }]}>
+                        <Text style={s.avatarTxt}>{c.avatar}</Text>
+                      </View>
+                      <View style={[s.onlineDot, { borderColor: colors.background }]} />
                     </View>
+
                     <View style={s.rowBody}>
-                      <Text style={[s.rowName, { color: colors.foreground }]}>{c.name}</Text>
+                      <View style={s.rowTop}>
+                        <Text style={[s.rowName, { color: colors.foreground }]} numberOfLines={1}>
+                          {c.name}
+                        </Text>
+                        {lastMsg && (
+                          <Text style={[s.rowTime, { color: colors.mutedForeground }]}>{lastMsg.time}</Text>
+                        )}
+                      </View>
                       <Text style={[s.rowSub, { color: colors.mutedForeground }]} numberOfLines={1}>
-                        {c.role}{c.profession ? ` · ${c.profession}` : ""} · {c.storyTitle}
+                        {lastMsg
+                          ? lastMsg.text
+                          : [c.profession, c.maritalStatus, c.age ? `${c.age}y` : null]
+                              .filter(Boolean)
+                              .join(" · ") || c.role}
                       </Text>
                     </View>
-                    {sel && (
-                      <View style={[s.check, { backgroundColor: c.color }]}>
-                        <Ionicons name="checkmark" size={14} color="#fff" />
-                      </View>
-                    )}
+
+                    <View style={s.rowRight}>
+                      <Pressable
+                        onPress={() => openProfile(c)}
+                        hitSlop={10}
+                        style={[s.infoBtn, { borderColor: colors.border }]}
+                      >
+                        <Text style={[s.infoBtnTxt, { color: colors.mutedForeground }]}>ⓘ</Text>
+                      </Pressable>
+                      {sel && (
+                        <View style={[s.check, { backgroundColor: c.color }]}>
+                          <Ionicons name="checkmark" size={14} color="#fff" />
+                        </View>
+                      )}
+                    </View>
                   </Pressable>
                 );
               })}
             </View>
           ))}
         </ScrollView>
+      )}
+
+      {profileChar && (
+        <Modal transparent animationType="none" onRequestClose={closeProfile}>
+          <Pressable style={s.backdrop} onPress={closeProfile} />
+          <Animated.View
+            style={[
+              s.profileSheet,
+              {
+                backgroundColor: colors.surface,
+                paddingBottom: insets.bottom + 8,
+                transform: [{ translateY: profileAnim }],
+              },
+            ]}
+          >
+            <View style={[s.sheetHandle, { backgroundColor: colors.border }]} />
+
+            <View style={s.profileHeader}>
+              <View style={[s.profileAvatar, { backgroundColor: profileChar.color }]}>
+                <Text style={s.profileAvatarTxt}>{profileChar.avatar}</Text>
+              </View>
+              <View style={[s.profileOnlineBadge]}>
+                <View style={s.profileOnlineDot} />
+                <Text style={s.profileOnlineTxt}>Online</Text>
+              </View>
+              <Text style={[s.profileName, { color: colors.foreground }]}>{profileChar.name}</Text>
+              <Text style={[s.profileRole, { color: colors.mutedForeground }]}>{profileChar.role}</Text>
+            </View>
+
+            <View style={s.pillRow}>
+              {profileChar.age && (
+                <View style={[s.pill, { backgroundColor: colors.muted }]}>
+                  <Text style={[s.pillTxt, { color: colors.foreground }]}>🎂 {profileChar.age} yrs</Text>
+                </View>
+              )}
+              {profileChar.profession && (
+                <View style={[s.pill, { backgroundColor: colors.muted }]}>
+                  <Text style={[s.pillTxt, { color: colors.foreground }]}>💼 {profileChar.profession}</Text>
+                </View>
+              )}
+              {profileChar.maritalStatus && (
+                <View style={[s.pill, { backgroundColor: colors.muted }]}>
+                  <Text style={[s.pillTxt, { color: colors.foreground }]}>💍 {profileChar.maritalStatus}</Text>
+                </View>
+              )}
+            </View>
+
+            <ScrollView style={s.profileScroll} showsVerticalScrollIndicator={false}>
+              {profileChar.personality && (
+                <View style={[s.profileSection, { borderTopColor: colors.border }]}>
+                  <Text style={[s.profileLabel, { color: colors.gold }]}>PERSONALITY</Text>
+                  <Text style={[s.profileTxt, { color: colors.foreground }]}>{profileChar.personality}</Text>
+                </View>
+              )}
+              {profileChar.description && (
+                <View style={[s.profileSection, { borderTopColor: colors.border }]}>
+                  <Text style={[s.profileLabel, { color: colors.gold }]}>ABOUT</Text>
+                  <Text style={[s.profileTxt, { color: colors.foreground }]}>{profileChar.description}</Text>
+                </View>
+              )}
+              {profileChar.desire && (
+                <View style={[s.profileSection, { borderTopColor: colors.border }]}>
+                  <Text style={[s.profileLabel, { color: colors.gold }]}>HIDDEN DESIRE</Text>
+                  <Text style={[s.profileDesire, { color: colors.mutedForeground }]}>"{profileChar.desire}"</Text>
+                </View>
+              )}
+              <View style={[s.profileSection, { borderTopColor: colors.border }]}>
+                <Text style={[s.profileLabel, { color: colors.gold }]}>FROM</Text>
+                <Text style={[s.profileTxt, { color: colors.mutedForeground }]}>{profileChar.storyTitle}</Text>
+              </View>
+            </ScrollView>
+
+            <View style={[s.profileActions, { borderTopColor: colors.border }]}>
+              <Pressable
+                onPress={closeProfile}
+                style={[s.profileBtn, { backgroundColor: colors.muted, flex: 1 }]}
+              >
+                <Text style={[s.profileBtnTxt, { color: colors.foreground }]}>Close</Text>
+              </Pressable>
+              <Pressable
+                onPress={() => {
+                  closeProfile();
+                  setTimeout(() => toggleSelect(profileChar), 100);
+                }}
+                style={[
+                  s.profileBtn,
+                  {
+                    backgroundColor: isSelected(profileChar) ? colors.border : profileChar.color,
+                    flex: 1.4,
+                  },
+                ]}
+              >
+                <Text style={[s.profileBtnTxt, { color: isSelected(profileChar) ? colors.foreground : "#fff" }]}>
+                  {isSelected(profileChar) ? "Remove from Scene" : "Add to Scene"}
+                </Text>
+              </Pressable>
+            </View>
+          </Animated.View>
+        </Modal>
       )}
     </View>
   );
@@ -253,14 +432,29 @@ const s = StyleSheet.create({
   sectionLetter: { fontSize: 12, fontFamily: "Inter_700Bold", letterSpacing: 1 },
   row: {
     flexDirection: "row", alignItems: "center",
-    paddingHorizontal: 16, paddingVertical: 14,
+    paddingHorizontal: 16, paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  avatar: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center", marginRight: 14 },
-  avatarTxt: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
+  avatarWrap: { position: "relative", marginRight: 14 },
+  avatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
+  avatarTxt: { fontSize: 19, fontFamily: "Inter_700Bold", color: "#fff" },
+  onlineDot: {
+    position: "absolute", bottom: 1, right: 1,
+    width: 12, height: 12, borderRadius: 6,
+    backgroundColor: "#22c55e", borderWidth: 2,
+  },
   rowBody: { flex: 1 },
-  rowName: { fontSize: 16, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
+  rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 3 },
+  rowName: { fontSize: 16, fontFamily: "Inter_600SemiBold", flex: 1 },
+  rowTime: { fontSize: 11, fontFamily: "Inter_400Regular", marginLeft: 8 },
   rowSub: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  rowRight: { flexDirection: "row", alignItems: "center", gap: 8, marginLeft: 8 },
+  infoBtn: {
+    width: 26, height: 26, borderRadius: 13,
+    alignItems: "center", justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  infoBtnTxt: { fontSize: 15, lineHeight: 18 },
   check: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 12 },
   emptyIcon: { fontSize: 48 },
@@ -268,4 +462,47 @@ const s = StyleSheet.create({
   emptyBody: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 22 },
   emptyBtn: { marginTop: 8, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 16 },
   emptyBtnTxt: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.55)" },
+  profileSheet: {
+    position: "absolute", bottom: 0, left: 0, right: 0,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: "85%",
+  },
+  sheetHandle: {
+    width: 36, height: 4, borderRadius: 2,
+    alignSelf: "center", marginTop: 10, marginBottom: 4,
+  },
+  profileHeader: { alignItems: "center", paddingTop: 8, paddingBottom: 16, paddingHorizontal: 24 },
+  profileAvatar: {
+    width: 80, height: 80, borderRadius: 40,
+    alignItems: "center", justifyContent: "center", marginBottom: 8,
+  },
+  profileAvatarTxt: { fontSize: 32, fontFamily: "Inter_700Bold", color: "#fff" },
+  profileOnlineBadge: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    paddingHorizontal: 10, paddingVertical: 3,
+    backgroundColor: "#16a34a22", borderRadius: 12, marginBottom: 8,
+  },
+  profileOnlineDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: "#22c55e" },
+  profileOnlineTxt: { fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#22c55e" },
+  profileName: { fontSize: 22, fontFamily: "Inter_700Bold", marginBottom: 4 },
+  profileRole: { fontSize: 14, fontFamily: "Inter_400Regular" },
+  pillRow: {
+    flexDirection: "row", flexWrap: "wrap", gap: 8,
+    paddingHorizontal: 20, paddingBottom: 12, justifyContent: "center",
+  },
+  pill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 14 },
+  pillTxt: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  profileScroll: { maxHeight: 260 },
+  profileSection: { paddingHorizontal: 24, paddingVertical: 14, borderTopWidth: StyleSheet.hairlineWidth },
+  profileLabel: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 1.2, marginBottom: 6 },
+  profileTxt: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 22 },
+  profileDesire: { fontSize: 14, fontFamily: "Inter_400Regular", lineHeight: 22, fontStyle: "italic" },
+  profileActions: {
+    flexDirection: "row", gap: 10,
+    paddingHorizontal: 20, paddingTop: 14,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  profileBtn: { paddingVertical: 13, borderRadius: 14, alignItems: "center" },
+  profileBtnTxt: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });

@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -15,21 +16,14 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { ChatMessage, useChat } from "@/context/ChatContext";
+import { ChatMessage, Location, useChat } from "@/context/ChatContext";
+import { LOCATIONS } from "@/constants/locations";
 import { useColors } from "@/hooks/useColors";
 
 const BASE_URL = () => {
   const d = process.env.EXPO_PUBLIC_DOMAIN;
   return d ? `https://${d}` : "";
 };
-
-const DIRECTOR_CHIPS = [
-  { label: "▶  Continue", action: "continue" },
-  { label: "🔥  Intensify", action: "intensify" },
-  { label: "📍  Change location", action: "location" },
-  { label: "⏸  Slow down", action: "slow" },
-  { label: "🎭  New act", action: "new_act" },
-];
 
 function TypingDots({ color }: { color: string }) {
   const dot1 = useRef(new Animated.Value(0.3)).current;
@@ -110,7 +104,7 @@ export default function ChatScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { sessions, activeSessionId, appendMessage } = useChat();
+  const { sessions, activeSessionId, appendMessage, updateSessionLocation } = useChat();
   const session = activeSessionId ? sessions[activeSessionId] : null;
   const config = session?.config;
   const scrollRef = useRef<ScrollView>(null);
@@ -119,9 +113,12 @@ export default function ChatScreen() {
   const [userText, setUserText] = useState("");
   const [typing, setTyping] = useState<{ name: string; color: string } | null>(null);
   const [loading, setLoading] = useState(false);
-  const [locationPrompt, setLocationPrompt] = useState(false);
   const [customDirector, setCustomDirector] = useState("");
   const [showDirector, setShowDirector] = useState(false);
+
+  const [locPickerOpen, setLocPickerOpen] = useState(false);
+  const [pickerCategory, setPickerCategory] = useState<string | null>(null);
+  const locPickerAnim = useRef(new Animated.Value(500)).current;
 
   const messages = session?.messages ?? [];
   const isObserver = config?.userRole === "Observer";
@@ -135,6 +132,34 @@ export default function ChatScreen() {
   useEffect(() => {
     setTimeout(() => scrollRef.current?.scrollToEnd({ animated: true }), 100);
   }, [messages.length, typing]);
+
+  const openLocPicker = () => {
+    setPickerCategory(null);
+    setLocPickerOpen(true);
+    locPickerAnim.setValue(500);
+    Animated.spring(locPickerAnim, { toValue: 0, tension: 65, friction: 11, useNativeDriver: true }).start();
+  };
+
+  const closeLocPicker = () => {
+    Animated.timing(locPickerAnim, { toValue: 500, duration: 220, useNativeDriver: true }).start(() => {
+      setLocPickerOpen(false);
+      setPickerCategory(null);
+    });
+  };
+
+  const selectNewLocation = (loc: Location) => {
+    closeLocPicker();
+    if (!activeSessionId) return;
+    updateSessionLocation(activeSessionId, loc);
+    const sysMsg: ChatMessage = {
+      id: Math.random().toString(36).slice(2),
+      speaker: "system",
+      content: `📍 Scene moves to: ${loc.emoji} ${loc.place}`,
+      timestamp: new Date().toISOString(),
+    };
+    appendMessage(activeSessionId, sysMsg);
+    triggerNextAct(`naturally transition the scene to ${loc.place} (${loc.category}) and continue the story from there`);
+  };
 
   const makeId = () => Math.random().toString(36).slice(2);
 
@@ -219,12 +244,15 @@ export default function ChatScreen() {
 
   const handleChip = (action: string) => {
     Haptics.selectionAsync();
+    if (action === "location") {
+      openLocPicker();
+      return;
+    }
     const directives: Record<string, string> = {
       continue: "continue naturally",
       intensify: "raise the tension and desire significantly",
       slow: "slow down and become more tender and contemplative",
       new_act: "transition to a new act — something shifts in the scene",
-      location: "naturally transition them to a new location in the same area",
     };
     triggerNextAct(directives[action] ?? action);
   };
@@ -265,7 +293,6 @@ export default function ChatScreen() {
       behavior={Platform.OS === "ios" ? "padding" : undefined}
       keyboardVerticalOffset={0}
     >
-      {/* Header */}
       <View style={[cs.header, { paddingTop: topPad + 8, borderBottomColor: colors.border }]}>
         <Pressable onPress={() => router.back()} hitSlop={10} style={{ paddingRight: 8 }}>
           <Ionicons name="chevron-back" size={24} color={colors.foreground} />
@@ -282,10 +309,13 @@ export default function ChatScreen() {
         </View>
         <View style={cs.headerCenter}>
           <Text style={[cs.headerName, { color: colors.foreground }]} numberOfLines={1}>{castNames}</Text>
-          <Text style={[cs.headerSub, { color: colors.mutedForeground }]}>
-            {config.location.emoji} {config.location.place}
-            {config.userRole !== "Observer" ? ` · You: ${config.userRole}` : " · Watching"}
-          </Text>
+          <Pressable onPress={openLocPicker} style={cs.headerSubRow}>
+            <Text style={[cs.headerSub, { color: colors.mutedForeground }]}>
+              {config.location.emoji} {config.location.place}
+              {config.userRole !== "Observer" ? ` · ${config.userRole}` : " · Watching"}
+            </Text>
+            <Ionicons name="chevron-forward" size={10} color={colors.mutedForeground} style={{ marginLeft: 2 }} />
+          </Pressable>
         </View>
         <Pressable
           onPress={() => setShowDirector((v) => !v)}
@@ -296,7 +326,6 @@ export default function ChatScreen() {
         </Pressable>
       </View>
 
-      {/* Director input */}
       {showDirector && (
         <View style={[cs.directorRow, { backgroundColor: colors.surface, borderBottomColor: colors.border }]}>
           <TextInput
@@ -314,7 +343,6 @@ export default function ChatScreen() {
         </View>
       )}
 
-      {/* Messages */}
       <ScrollView
         ref={scrollRef}
         style={{ flex: 1 }}
@@ -322,7 +350,6 @@ export default function ChatScreen() {
         showsVerticalScrollIndicator={false}
         onContentSizeChange={() => scrollRef.current?.scrollToEnd({ animated: true })}
       >
-        {/* Scene opener card */}
         <View style={[cs.sceneBanner, { backgroundColor: colors.muted, borderColor: colors.border }]}>
           <Text style={[cs.sceneBannerTxt, { color: colors.mutedForeground }]}>
             {config.location.emoji} {config.location.category} · {config.location.place}
@@ -351,26 +378,44 @@ export default function ChatScreen() {
         )}
       </ScrollView>
 
-      {/* Input area */}
       <View style={[cs.inputArea, { paddingBottom: insets.bottom + 8, backgroundColor: colors.surface, borderTopColor: colors.border }]}>
         {isObserver ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={cs.chipsRow}>
-            {DIRECTOR_CHIPS.map((chip) => (
+            {[
+              { label: "▶  Continue", action: "continue" },
+              { label: "🔥  Intensify", action: "intensify" },
+              { label: "📍  Change location", action: "location" },
+              { label: "⏸  Slow down", action: "slow" },
+              { label: "🎭  New act", action: "new_act" },
+            ].map((chip) => (
               <Pressable
                 key={chip.action}
                 onPress={() => handleChip(chip.action)}
-                disabled={loading}
+                disabled={loading && chip.action !== "location"}
                 style={({ pressed }) => [
                   cs.chipBtn,
-                  { backgroundColor: colors.muted, borderColor: colors.border, opacity: pressed || loading ? 0.6 : 1 }
+                  {
+                    backgroundColor: chip.action === "location" ? colors.gold + "18" : colors.muted,
+                    borderColor: chip.action === "location" ? colors.gold + "44" : colors.border,
+                    opacity: pressed || (loading && chip.action !== "location") ? 0.6 : 1,
+                  },
                 ]}
               >
-                <Text style={[cs.chipTxt, { color: colors.foreground }]}>{chip.label}</Text>
+                <Text style={[cs.chipTxt, { color: chip.action === "location" ? colors.gold : colors.foreground }]}>
+                  {chip.label}
+                </Text>
               </Pressable>
             ))}
           </ScrollView>
         ) : (
           <View style={cs.inputRow}>
+            <Pressable
+              onPress={openLocPicker}
+              style={[cs.locBtn, { backgroundColor: colors.muted, borderColor: colors.border }]}
+              hitSlop={4}
+            >
+              <Text style={{ fontSize: 16 }}>{config.location.emoji}</Text>
+            </Pressable>
             <TextInput
               style={[cs.textInput, { backgroundColor: colors.muted, color: colors.foreground, borderColor: colors.border }]}
               placeholder="Say something…"
@@ -393,6 +438,75 @@ export default function ChatScreen() {
           </View>
         )}
       </View>
+
+      {/* Location picker modal */}
+      {locPickerOpen && (
+        <Modal transparent animationType="none" onRequestClose={closeLocPicker}>
+          <Pressable style={cs.backdrop} onPress={closeLocPicker} />
+          <Animated.View
+            style={[
+              cs.locSheet,
+              {
+                backgroundColor: colors.surface,
+                paddingBottom: insets.bottom + 8,
+                transform: [{ translateY: locPickerAnim }],
+              },
+            ]}
+          >
+            <View style={[cs.sheetHandle, { backgroundColor: colors.border }]} />
+            <View style={[cs.locHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[cs.locTitle, { color: colors.foreground }]}>
+                {pickerCategory ? `📍 ${pickerCategory}` : "📍 Move the scene to…"}
+              </Text>
+              {pickerCategory && (
+                <Pressable onPress={() => setPickerCategory(null)} hitSlop={10}>
+                  <Ionicons name="chevron-back" size={20} color={colors.mutedForeground} />
+                </Pressable>
+              )}
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 12 }}>
+              {!pickerCategory
+                ? LOCATIONS.map((cat) => (
+                    <Pressable
+                      key={cat.category}
+                      onPress={() => setPickerCategory(cat.category)}
+                      style={({ pressed }) => [
+                        cs.locRow,
+                        { borderBottomColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                      ]}
+                    >
+                      <Text style={cs.locEmoji}>{cat.emoji}</Text>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[cs.locCatName, { color: colors.foreground }]}>{cat.category}</Text>
+                        <Text style={[cs.locCatSub, { color: colors.mutedForeground }]} numberOfLines={1}>
+                          {cat.places.slice(0, 4).join(" · ")}…
+                        </Text>
+                      </View>
+                      <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+                    </Pressable>
+                  ))
+                : (() => {
+                    const cat = LOCATIONS.find((l) => l.category === pickerCategory)!;
+                    return cat.places.map((place) => (
+                      <Pressable
+                        key={place}
+                        onPress={() => selectNewLocation({ category: cat.category, place, emoji: cat.emoji })}
+                        style={({ pressed }) => [
+                          cs.locRow,
+                          { borderBottomColor: colors.border, opacity: pressed ? 0.7 : 1 },
+                        ]}
+                      >
+                        <Text style={cs.locEmoji}>{cat.emoji}</Text>
+                        <Text style={[cs.locPlaceName, { color: colors.foreground }]}>{place}</Text>
+                        <Ionicons name="arrow-forward" size={16} color={colors.mutedForeground} />
+                      </Pressable>
+                    ));
+                  })()
+              }
+            </ScrollView>
+          </Animated.View>
+        </Modal>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -413,7 +527,8 @@ const cs = StyleSheet.create({
   headerAvatarTxt: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
   headerCenter: { flex: 1 },
   headerName: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  headerSub: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
+  headerSubRow: { flexDirection: "row", alignItems: "center", marginTop: 1 },
+  headerSub: { fontSize: 11, fontFamily: "Inter_400Regular" },
   directorBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   directorRow: {
     flexDirection: "row", alignItems: "center",
@@ -448,6 +563,11 @@ const cs = StyleSheet.create({
   chipBtn: { paddingHorizontal: 14, paddingVertical: 10, borderRadius: 20, borderWidth: 1 },
   chipTxt: { fontSize: 13, fontFamily: "Inter_500Medium" },
   inputRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  locBtn: {
+    width: 40, height: 40, borderRadius: 20,
+    alignItems: "center", justifyContent: "center",
+    borderWidth: StyleSheet.hairlineWidth,
+  },
   textInput: {
     flex: 1, borderRadius: 22, borderWidth: 1,
     paddingHorizontal: 16, paddingVertical: 10,
@@ -455,4 +575,29 @@ const cs = StyleSheet.create({
     maxHeight: 120, lineHeight: 22,
   },
   sendBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  backdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: "rgba(0,0,0,0.5)" },
+  locSheet: {
+    position: "absolute", bottom: 0, left: 0, right: 0,
+    borderTopLeftRadius: 24, borderTopRightRadius: 24,
+    maxHeight: "70%",
+  },
+  sheetHandle: {
+    width: 36, height: 4, borderRadius: 2,
+    alignSelf: "center", marginTop: 10, marginBottom: 4,
+  },
+  locHeader: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 20, paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  locTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  locRow: {
+    flexDirection: "row", alignItems: "center", gap: 12,
+    paddingHorizontal: 20, paddingVertical: 14,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  locEmoji: { fontSize: 22, width: 32, textAlign: "center" },
+  locCatName: { fontSize: 15, fontFamily: "Inter_600SemiBold", marginBottom: 2 },
+  locCatSub: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  locPlaceName: { flex: 1, fontSize: 15, fontFamily: "Inter_500Medium" },
 });
