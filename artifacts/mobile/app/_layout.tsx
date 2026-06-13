@@ -16,6 +16,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { DesireProvider } from "@/context/DesireContext";
 import { HeatProvider } from "@/context/HeatContext";
+import { ChatProvider } from "@/context/ChatContext";
 import { PerformProvider } from "@/context/PerformContext";
 import { StoryProvider } from "@/context/StoryContext";
 import { TasteProfileProvider, useTasteProfile } from "@/context/TasteProfileContext";
@@ -65,6 +66,7 @@ export default function RootLayout() {
                 <StoryProvider>
                   <DesireProvider>
                   <PerformProvider>
+                  <ChatProvider>
                     <OnboardingGate>
                       <Stack screenOptions={{ headerShown: false, animation: "fade" }}>
                         <Stack.Screen name="onboarding" options={{ animation: "fade" }} />
@@ -73,9 +75,13 @@ export default function RootLayout() {
                         <Stack.Screen name="outline" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="reader" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="perform" options={{ animation: "slide_from_bottom" }} />
+                        <Stack.Screen name="contacts" options={{ animation: "slide_from_right" }} />
+                        <Stack.Screen name="chat-setup" options={{ animation: "slide_from_bottom" }} />
+                        <Stack.Screen name="chat" options={{ animation: "slide_from_right" }} />
                         <Stack.Screen name="settings" options={{ animation: "slide_from_right" }} />
                       </Stack>
                     </OnboardingGate>
+                  </ChatProvider>
                   </PerformProvider>
                   </DesireProvider>
                 </StoryProvider>

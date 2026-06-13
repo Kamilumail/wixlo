@@ -635,5 +635,112 @@ Return ONLY valid JSON, no markdown:
   }
 });
 
+// ─── LIVE CHARACTER CHAT ──────────────────────────────────────────────────────
+
+router.post("/chat/message", async (req, res) => {
+  const {
+    characters,
+    userRole,
+    userRelationship,
+    location,
+    premise,
+    heatLevel,
+    history,
+    directive,
+    isObserver,
+  } = req.body as {
+    characters: Array<{
+      name: string;
+      role: string;
+      description?: string;
+      desire?: string;
+      tones?: string[];
+      style?: string;
+    }>;
+    userRole: string;
+    userRelationship?: string;
+    location: { category: string; place: string; emoji: string };
+    premise?: string;
+    heatLevel?: number;
+    history?: Array<{ speaker: string; content: string }>;
+    directive?: string;
+    isObserver?: boolean;
+  };
+
+  const charDescriptions = characters
+    .map((c) => {
+      const toneStr = c.tones && c.tones.length ? `Tones: ${c.tones.join(", ")}.` : "";
+      const styleStr = c.style ? `Speaking style: ${c.style}.` : "";
+      const desireStr = c.desire ? `Secret desire: ${c.desire}.` : "";
+      return `• ${c.name} (${c.role})${c.description ? `: ${c.description}` : ""}. ${toneStr} ${styleStr} ${desireStr}`.trim();
+    })
+    .join("\n");
+
+  const historyText =
+    history && history.length > 0
+      ? `\nRecent conversation:\n${history.slice(-14).map((h) => `${h.speaker}: "${h.content}"`).join("\n")}`
+      : "";
+
+  const userContext = isObserver
+    ? `There is an observer watching but not participating.`
+    : `The user is participating as: ${userRole}${userRelationship ? ` (relationship to characters: ${userRelationship})` : ""}. When a character addresses the user, use "you". The user may send messages that the characters respond to.`;
+
+  const premiseStr = premise ? `\nOpening premise: "${premise}"` : "";
+  const directiveStr = directive && directive !== "continue"
+    ? `\nDirector's instruction: ${directive}`
+    : "";
+
+  const charCount = characters.length;
+  const turnsCount = charCount === 1 ? 2 : Math.min(charCount + 1, 4);
+
+  const prompt = `You are playing ${charCount} character${charCount > 1 ? "s" : ""} in a live intimate literary scene.
+
+Characters:
+${charDescriptions}
+
+Setting: ${location.emoji} ${location.category} — ${location.place}${premiseStr}
+${userContext}${directiveStr}${historyText}
+
+Write the next ${turnsCount} character turns. Rules:
+- Speak ONLY as the characters — no narration, no stage directions, no asterisks, no action descriptions
+- Each character has a distinct voice matching their tone and style
+- Make dialogue feel live, spontaneous, emotionally real
+- Characters can react to each other and to what the user says
+- Build tension, desire, or intimacy naturally — let it escalate or breathe
+- Stay in the scene location — if directed to change location, describe the shift naturally in dialogue
+- NEVER break character
+- If the directive says "begin", start the scene fresh with an opening that sets the mood${directiveStr.includes("location") ? "\n- Weave in a natural transition to a new nearby location through the dialogue" : ""}
+
+Respond with ONLY valid JSON:
+{
+  "turns": [
+    { "character": "ExactName", "content": "What they say." }
+  ],
+  "locationSuggestion": null
+}
+
+If the directive involves changing location, set locationSuggestion to a brief new location name (e.g. "the bedroom"), otherwise null.`;
+
+  try {
+    const response = await (await getAi()).models.generateContent({
+      model: "gemini-2.5-flash",
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      config: {
+        responseMimeType: "application/json",
+        systemInstruction: AUTHOR_SYSTEM + "\n\n" + heatSystemHint(heatLevel),
+        maxOutputTokens: 1024,
+        temperature: 1.0,
+      },
+    });
+    const text = response.text ?? "{}";
+    let result;
+    try { result = JSON.parse(text); } catch { result = { turns: [], locationSuggestion: null }; }
+    res.json(result);
+  } catch (err) {
+    console.error("chat/message error:", err);
+    res.status(500).json({ error: "Chat failed", turns: [] });
+  }
+});
+
 export default router;
 

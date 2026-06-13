@@ -851,11 +851,11 @@ export default function ReaderScreen() {
                 </Pressable>
 
                 <Pressable
-                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); setStageOpen(true); }}
+                  onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium); router.push("/contacts"); }}
                   style={[styles.ghostBtn, { borderColor: "#c9973a55" }]}
                 >
-                  <Text style={{ fontSize: 13 }}>🎬</Text>
-                  <Text style={[styles.ghostBtnText, { color: "#c9973a" }]}>Stage</Text>
+                  <Text style={{ fontSize: 13 }}>💬</Text>
+                  <Text style={[styles.ghostBtnText, { color: "#c9973a" }]}>Characters</Text>
                 </Pressable>
 
                 {activeChapter! < totalChapters - 1 && (
