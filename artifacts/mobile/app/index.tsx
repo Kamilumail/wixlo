@@ -27,7 +27,7 @@ const BASE_URL = () => {
   return d ? `https://${d}` : "";
 };
 
-type Tab = "stories" | "characters" | "saved" | "profile";
+type Tab = "stories" | "saved" | "profile";
 
 // ─── The Muse — daily rotating seed ─────────────────────────────────────────
 
@@ -336,7 +336,6 @@ export default function HomeScreen() {
 
   const TAB_HEADERS: Record<Tab, string> = {
     stories: "Litero",
-    characters: "Characters",
     saved: "Archive",
     profile: "Your Taste",
   };
@@ -408,17 +407,39 @@ export default function HomeScreen() {
                   onOpenLinked={(ls) => handleOpen(ls)}
                 />
               ))}
+
+              {/* ── Community Inspiration ── */}
+              <Text style={[styles.feedSectionHeader, { color: colors.mutedForeground, borderBottomColor: colors.border, marginTop: 16 }]}>
+                INSPIRE · FROM THE COMMUNITY
+              </Text>
+              <Text style={[styles.feedSubtext, { color: colors.mutedForeground + "99" }]}>
+                Tap any passage to write a story inspired by it
+              </Text>
+              {SAMPLE_PASSAGES.slice(0, 4).map((p) => (
+                <Pressable
+                  key={p.id}
+                  onPress={() => handleNew(p.text)}
+                  style={({ pressed }) => [
+                    styles.feedCard,
+                    { backgroundColor: colors.surface, borderColor: colors.border, opacity: pressed ? 0.8 : 1 },
+                  ]}
+                >
+                  <View style={styles.feedCardTop}>
+                    <Text style={styles.feedHeat}>{p.heat}</Text>
+                    <View style={styles.feedTags}>
+                      {p.tags.map((tag) => (
+                        <View key={tag} style={[styles.feedTag, { backgroundColor: colors.muted }]}>
+                          <Text style={[styles.feedTagText, { color: colors.mutedForeground }]}>{tag}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                  <Text style={[styles.feedPassage, { color: colors.foreground }]}>{p.text}</Text>
+                  <Text style={[styles.feedCta, { color: colors.mutedForeground }]}>Write this story →</Text>
+                </Pressable>
+              ))}
             </ScrollView>
           )
-        )}
-
-        {tab === "characters" && (
-          <FeedTab
-            colors={colors}
-            botPad={botPad}
-            allFavorites={allFavorites}
-            onInspire={(seed) => handleNew(seed)}
-          />
         )}
 
         {tab === "saved" && (
@@ -473,7 +494,7 @@ export default function HomeScreen() {
       {/* ── Bottom Tab Bar ── */}
       <View style={[styles.tabBar, { borderTopColor: colors.border, paddingBottom: botPad + 4, backgroundColor: colors.surface }]}>
         <TabBtn label="Stories" icon="book" iconOutline="book-outline" active={tab === "stories"} colors={colors} onPress={() => setTab("stories")} />
-        <TabBtn label="Characters" icon="people" iconOutline="people-outline" active={tab === "characters"} colors={colors} onPress={() => router.push("/contacts")} />
+        <TabBtn label="Characters" icon="people" iconOutline="people-outline" active={false} colors={colors} onPress={() => router.push("/contacts")} />
         <TabBtn label="Archive" icon="heart" iconOutline="heart-outline" active={tab === "saved"} badge={allFavorites.length} colors={colors} onPress={() => setTab("saved")} />
         <TabBtn label="Profile" icon="person" iconOutline="person-outline" active={tab === "profile"} colors={colors} onPress={() => setTab("profile")} />
       </View>
@@ -577,6 +598,11 @@ function StoryRow({
               {story.concept.tags.slice(0, 3).join(" · ")}
             </Text>
           )}
+          {story.outline?.characters && story.outline.characters.length > 0 && (
+            <Text style={[styles.rowChars, { color: colors.mutedForeground + "aa" }]} numberOfLines={1}>
+              {story.outline.characters.slice(0, 3).map((c: any) => c.name).join(" · ")}
+            </Text>
+          )}
         </View>
 
         <View style={styles.rowActions}>
@@ -593,24 +619,26 @@ function StoryRow({
         </View>
       </Pressable>
 
-      <View style={[styles.seriesRow, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
-        <Pressable
-          onPress={onSeries}
-          disabled={extracting}
-          style={({ pressed }) => [styles.seriesBtn, { opacity: pressed ? 0.7 : 1 }]}
-        >
-          {extracting ? (
-            <ActivityIndicator size="small" color={colors.gold} />
-          ) : (
-            <>
-              <Ionicons name="git-branch-outline" size={13} color={colors.gold} />
-              <Text style={[styles.seriesBtnText, { color: colors.gold }]}>
-                {hasSaga ? `Continue Saga · ${linkedStories.length} sequel${linkedStories.length > 1 ? "s" : ""}` : "Continue as Series"}
-              </Text>
-            </>
-          )}
-        </Pressable>
-      </View>
+      {isFinished && (
+        <View style={[styles.seriesRow, { borderBottomColor: colors.border, backgroundColor: colors.surface }]}>
+          <Pressable
+            onPress={onSeries}
+            disabled={extracting}
+            style={({ pressed }) => [styles.seriesBtn, { opacity: pressed ? 0.7 : 1 }]}
+          >
+            {extracting ? (
+              <ActivityIndicator size="small" color={colors.gold} />
+            ) : (
+              <>
+                <Ionicons name="git-branch-outline" size={13} color={colors.gold} />
+                <Text style={[styles.seriesBtnText, { color: colors.gold }]}>
+                  {hasSaga ? `Continue Saga · ${linkedStories.length} sequel${linkedStories.length > 1 ? "s" : ""}` : "Continue as Series"}
+                </Text>
+              </>
+            )}
+          </Pressable>
+        </View>
+      )}
 
       {hasSaga && expanded && (
         <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
@@ -841,6 +869,7 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 15, fontFamily: "Inter_600SemiBold", flex: 1 },
   rowMeta: { fontSize: 12 },
   rowTags: { fontSize: 11, marginTop: 1 },
+  rowChars: { fontSize: 11, marginTop: 1, fontStyle: "italic" },
   sagaTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
   sagaTagText: { fontSize: 9, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
   rowActions: { flexDirection: "column", alignItems: "center", gap: 6 },
